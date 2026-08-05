@@ -1,0 +1,25 @@
+# The OFFLINE path runs on the Python standard library alone — no install needed:
+#   python run_demo.py
+# Keep it that way. Everything below is only for the live two-agent path.
+
+# --- live path (QOE_USE_ADK=1) ---
+google-adk==2.6.1        # verified working via adk_probe.py; 2.x needs Python 3.11+
+python-dotenv>=1.0.0     # loads GOOGLE_API_KEY from a .env outside the repo
+
+# google-genai and pydantic arrive as google-adk dependencies; smoke_test.py uses
+# google-genai directly to test credentials without pulling in the agent framework.
+
+# --- model selection (QOE_MODEL) ---
+# PIN the model. Free-tier quota is per model, per day, and the newest models get the
+# smallest allocation, so a '-latest' alias silently tracks into the tightest bucket.
+# A full run needs 40 requests: 2 agents x 20 contracts.
+#
+# Measured 2026-08-02 on the free tier (see https://ai.dev/rate-limit):
+#   gemini-3.5-flash-lite   500 RPD, 15 RPM   <- default; the only one with real headroom
+#   gemini-3.6-flash         20 RPD,  5 RPM   <- 'gemini-flash-latest' resolves here
+#   gemini-2.5-flash         20 RPD           <- also 404s: "no longer available"
+#   gemini-2.5-flash-lite    20 RPD           <- also 404s
+#   gemini-2.0-flash          0 RPD           <- retired; 429s with "limit: 0"
+#
+# 'limit: 0' means no allocation exists (retired model), NOT exhausted quota. A 404 can
+# come back from a model that models.list() still advertises. Both mislead.

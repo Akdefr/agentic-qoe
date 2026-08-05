@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+# .env* not .env — Notepad saves '.env' as '.env.txt' and Explorer hides the extension,
+# so the plain pattern would miss the exact file most likely to hold a real key.
+.env*
+out/
+data/contracts/
+data/ground_truth.csv
+
+# Local working notes for Claude Code — kept out of the published repo.
+CLAUDE.md
