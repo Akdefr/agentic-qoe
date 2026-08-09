@@ -148,11 +148,15 @@ Two of four auto-approvals should have been reviewed:
 
 The generated set scores 100% on this same metric. Only hand-reasoned labels expose the gap.
 
-### Confidence is uninformative here, on both sets
+### Confidence calibration (null-ish result, on the live 20-contract run)
 
-Every escalation in both runs carried confidence **≥ 0.90 against a 0.75 threshold**. The
-confidence check never fired once; flags did 100% of the escalation work. Confidence-only
-routing would have auto-approved everything, including the wrong answers.
+`run_demo.py` now prints a threshold sweep from the cached audit trail. The configured
+0.75 gate fired **zero times** — every contract scored 0.90–1.00. Confidence *could* have
+caught the one wrong proposal (C001), but only at **T ≈ 0.96**, escalating 13 of 20 — a
+cut you could only pick after already knowing which contract was wrong. Flags caught the
+same error at **12/20** escalation cost, chosen from domain reasoning rather than fitted
+to the run. This is not a calibration curve; with one error in twenty, no stronger claim
+is supportable.
 
 ### The failure worth reading — contract `C001`
 

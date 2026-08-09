@@ -10,6 +10,11 @@ ASC 606 rubric. It is also the thing an interviewer will push on.
 """
 from __future__ import annotations
 
+import csv
+from collections import Counter
+
+from .review import CONFIDENCE_THRESHOLD
+
 
 def _read_ok(rec: dict, g) -> bool:
     """
@@ -121,3 +126,171 @@ def evaluate(contracts: list, result: dict, labels_independent: bool = False) ->
         "reading_errors": read_errors,
         "reasoning_errors": reasoning_errors,
     }
+
+
+def _load_audit_csv(path: str) -> list[dict]:
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def _proposal_incorrect(rec: dict) -> bool:
+    return rec["final_treatment"] != rec["proposed_treatment"]
+
+
+def _threshold_candidates(confidences: list[float]) -> list[float]:
+    """
+    Every cut T where 'escalate if confidence < T' changes its answer.
+
+    Includes the configured gate threshold, each distinct confidence score (a contract
+    at 0.95 stops escalating exactly at T=0.95), and one step above each score (where
+    that contract starts escalating).
+    """
+    distinct = sorted(set(confidences))
+    candidates = {CONFIDENCE_THRESHOLD}
+    for c in distinct:
+        candidates.add(c)
+        if c < distinct[-1]:
+            candidates.add(round(c + 0.01, 2))
+    return sorted(candidates)
+
+
+def confidence_calibration(audit_csv_path: str) -> dict:
+    """
+    Measure whether stated confidence separates correct from incorrect proposals.
+
+    Reads the cached audit trail only — no pipeline re-run, no API calls. A proposal is
+    incorrect when the human changed the treatment (final != proposed).
+    """
+    rows = _load_audit_csv(audit_csv_path)
+    confidences = [float(r["confidence"]) for r in rows]
+    incorrect = [_proposal_incorrect(r) for r in rows]
+    n_errors = sum(incorrect)
+
+    dist = Counter(confidences)
+    conf_min, conf_max = min(confidences), max(confidences)
+
+    correct_confs = [c for c, bad in zip(confidences, incorrect) if not bad]
+    incorrect_confs = [c for c, bad in zip(confidences, incorrect) if bad]
+
+    distinct = sorted(set(confidences))
+    sweep = []
+    prev = None
+    for t in _threshold_candidates(confidences):
+        escalated = sum(1 for c in confidences if c < t)
+        caught = sum(1 for c, bad in zip(confidences, incorrect) if bad and c < t)
+        key = (escalated, caught)
+        is_named = abs(t - CONFIDENCE_THRESHOLD) < 1e-9 or t in distinct
+        if key == prev and not is_named:
+            continue
+        prev = key
+        label = f"{t:.2f}"
+        if abs(t - CONFIDENCE_THRESHOLD) < 1e-9:
+            label = f"{t:.2f} (configured)"
+        sweep.append({
+            "threshold": t,
+            "threshold_label": label,
+            "escalated": escalated,
+            "n_contracts": len(rows),
+            "errors_caught": caught,
+            "n_errors": n_errors,
+        })
+
+    flag_escalated = sum(1 for r in rows if r["flags"].strip())
+    flag_caught = sum(1 for r, bad in zip(rows, incorrect)
+                      if bad and r["flags"].strip())
+
+    return {
+        "n_contracts": len(rows),
+        "confidence_distribution": dict(sorted(dist.items())),
+        "confidence_min": conf_min,
+        "confidence_max": conf_max,
+        "configured_threshold": CONFIDENCE_THRESHOLD,
+        "mean_confidence_correct": (round(sum(correct_confs) / len(correct_confs), 4)
+                                    if correct_confs else None),
+        "mean_confidence_incorrect": (round(sum(incorrect_confs) / len(incorrect_confs), 4)
+                                      if incorrect_confs else None),
+        "n_correct": len(correct_confs),
+        "n_incorrect": len(incorrect_confs),
+        "threshold_sweep": sweep,
+        "flag_rule": {
+            "escalated": flag_escalated,
+            "n_contracts": len(rows),
+            "errors_caught": flag_caught,
+            "n_errors": n_errors,
+        },
+    }
+
+
+def format_confidence_calibration(report: dict) -> str:
+    """Plain-text summary in the same style as run_demo.py evaluation output."""
+    lines = ["\n=== CONFIDENCE CALIBRATION (cached audit trail) ==="]
+
+    lines.append("  confidence distribution:")
+    for conf, count in report["confidence_distribution"].items():
+        lines.append(f"    {conf:.2f}: {count} contract{'s' if count != 1 else ''}")
+    floor_gap = report["confidence_min"] - report["configured_threshold"]
+    lines.append(
+        f"  range: {report['confidence_min']:.2f} - {report['confidence_max']:.2f} "
+        f"(floor {floor_gap:.2f} above configured {report['configured_threshold']:.2f} threshold)"
+    )
+
+    mc = report["mean_confidence_correct"]
+    mi = report["mean_confidence_incorrect"]
+    lines.append(
+        f"  mean confidence, correct proposals:   {mc:.4f}  (n={report['n_correct']})"
+        if mc is not None else "  mean confidence, correct proposals:   n/a"
+    )
+    if mi is not None:
+        if report["n_incorrect"] == 1:
+            lines.append(
+                f"  mean confidence, incorrect proposals: {mi:.4f}  "
+                f"(n=1 - not evidence of separation)"
+            )
+        else:
+            lines.append(
+                f"  mean confidence, incorrect proposals: {mi:.4f}  "
+                f"(n={report['n_incorrect']})"
+            )
+    else:
+        lines.append("  mean confidence, incorrect proposals: n/a (no errors)")
+
+    lines.append("")
+    lines.append("  threshold sweep (escalate if confidence < T):")
+    for row in report["threshold_sweep"]:
+        lines.append(
+            f"    T={row['threshold_label']:>14}: "
+            f"{row['escalated']}/{row['n_contracts']} escalated, "
+            f"{row['errors_caught']}/{row['n_errors']} errors caught"
+        )
+
+    fr = report["flag_rule"]
+    lines.append("")
+    lines.append("  flag-only rule (escalate if flags non-empty):")
+    lines.append(
+        f"    {'':>18} "
+        f"{fr['escalated']}/{fr['n_contracts']} escalated, "
+        f"{fr['errors_caught']}/{fr['n_errors']} errors caught"
+    )
+
+    # Interpretation — separability at a usable threshold, not a calibration claim.
+    configured = next(
+        (r for r in report["threshold_sweep"]
+         if abs(r["threshold"] - report["configured_threshold"]) < 1e-9),
+        None,
+    )
+    configured_fired = configured and configured["escalated"] > 0
+    catching_rows = [r for r in report["threshold_sweep"] if r["errors_caught"] > 0]
+    if catching_rows and not configured_fired:
+        best = catching_rows[0]
+        lines.append("")
+        lines.append(
+            f"  configured {report['configured_threshold']:.2f} threshold fired "
+            f"{configured['escalated']}/{report['n_contracts']} times. "
+            f"The only cut that catches the error is T~{best['threshold']:.2f} "
+            f"({best['escalated']}/{report['n_contracts']} escalated) - a threshold "
+            f"that could not have been chosen before seeing which contract was wrong. "
+            f"Flags catch the same error at {fr['escalated']}/{report['n_contracts']} "
+            f"escalation cost, chosen from domain reasoning rather than fitted to the run."
+        )
+
+    return "\n".join(lines)

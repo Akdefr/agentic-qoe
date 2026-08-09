@@ -27,7 +27,7 @@ except ImportError:
 
 from qoe.generate import generate, write_dataset
 from qoe.agent import DiligenceAgent
-from qoe.evaluate import evaluate
+from qoe.evaluate import evaluate, confidence_calibration, format_confidence_calibration
 from qoe.adk_adapter import get_agents
 
 
@@ -155,6 +155,10 @@ def main() -> None:
     print(f"  -- error attribution --")
     print(f"     reading errors (agent 1):   {ev['reading_errors']}")
     print(f"     reasoning errors (agent 2): {ev['reasoning_errors']}")
+
+    audit_csv = os.path.join(here, "out", "audit_trail.csv")
+    if os.path.exists(audit_csv):
+        print(format_confidence_calibration(confidence_calibration(audit_csv)))
 
     # The deliverable. ONE cockpit carrying BOTH datasets, switchable in the browser.
     #
