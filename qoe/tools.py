@@ -155,7 +155,7 @@ def ttm_retention(facts, n_months, end_m=None, lookback=12, exclude=()):
     Trailing-twelve-month dollar retention: what happened to the customers who were here a
     year ago, measured now.
 
-    This is the figure public SaaS filings disclose and the one an interviewer means by
+    This is the figure public SaaS filings disclose and the one people mean by
     "what's your NRR". A single monthly or quarterly rate is far too noisy to headline —
     on this dataset the latest quarter reads 100% while the annual figure is 91.2%,
     because one quarter happened to contain no churn.

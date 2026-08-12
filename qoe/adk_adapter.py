@@ -311,7 +311,7 @@ class _ADKBase:
         self.agent = LlmAgent(
             name=name, model=model, instruction=instruction,
             output_schema=schema, output_key="result",
-            # temperature=0 so the published README numbers are reproducible. A portfolio
+            # temperature=0 so the published README numbers are reproducible. A published
             # metric you cannot re-derive is an anecdote.
             generate_content_config=types.GenerateContentConfig(temperature=0.0),
         )

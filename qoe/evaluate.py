@@ -6,7 +6,7 @@ we can attribute every failure to a stage.
     REASONING error -> Agent 1 read it correctly, Agent 2 still concluded wrong
 
 That distinction tells you where to spend effort: a better extraction prompt vs. a better
-ASC 606 rubric. It is also the thing an interviewer will push on.
+ASC 606 rubric. It is also the first thing a skeptical reviewer will push on.
 """
 from __future__ import annotations
 

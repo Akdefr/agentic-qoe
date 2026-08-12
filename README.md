@@ -6,7 +6,7 @@ ARR-waterfall bucket for each, routes every judgmental call through a **human-ap
 gate**, and hands the final mappings to **deterministic tools** that compute the ARR bridge
 and net/gross dollar retention.
 
-Built to demonstrate the judgment these roles hire for: knowing **where a language model
+Built to demonstrate a specific kind of judgment: knowing **where a language model
 belongs, where it doesn't, and when adding another agent actually earns its keep.**
 
 > All data is **synthetic** (`qoe/generate.py`). No client or proprietary information is
