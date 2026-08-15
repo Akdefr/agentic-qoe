@@ -67,6 +67,12 @@ latency, cost, and surface area.
                             per-stage audit trail (qoe/audit.py)  +  evaluation (qoe/evaluate.py)
 ```
 
+**Downstream:** the audit trail this pipeline emits is consumed by
+[qoe-analytics-dbt](https://github.com/Akdefr/qoe-analytics-dbt), which rebuilds the
+deterministic reporting tail — the ARR waterfall and agent-evaluation metrics — as a
+tested, documented dbt pipeline. Same reconciliation discipline, promoted from script
+assertions to declared, versioned data tests.
+
 ## Run it
 
 ```bash
